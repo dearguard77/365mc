@@ -1426,7 +1426,8 @@ async function doLogin() {
   if (!teamId)  { showLoginError('팀을 먼저 선택해 주세요.', 1); return; }
   if (!name)    { showLoginError('이름을 입력해 주세요.', 2); return; }
   if (!pw)      { showLoginError('비밀번호를 입력해 주세요.', 2); return; }
-  const sm = db.sms.find(s => s.name === name);
+  // 이름이 아닌 (선택한 팀 + 이름)으로 식별 — 다른 팀 동명이인과 구분
+  const sm = db.sms.find(s => s.name === name && s.teamId === teamId);
   if (!sm)      { showLoginError('등록되지 않은 이름입니다.', 2); return; }
   if (pw !== sm.password) { showLoginError('비밀번호가 올바르지 않습니다.', 2); document.getElementById('loginPw').value=''; return; }
 
@@ -2112,12 +2113,14 @@ async function saveSM() {
   setBusy(true);
   try {
     if (editId) {
-      if (db.sms.find(s=>s.name===name&&s.id!==editId)) { showToast('이미 존재하는 이름입니다','error'); setBusy(false); return; }
+      // 같은 팀 안에서만 이름 중복 제한 (다른 팀 동명이인 허용)
+      if (db.sms.find(s=>s.name===name&&s.teamId===teamId&&s.id!==editId)) { showToast('같은 팀에 이미 존재하는 이름입니다','error'); setBusy(false); return; }
       await SB.patch('sm_users', `?id=eq.${editId}`, { name, password:pw, team_id:teamId });
       const sm=getSM(editId); if(sm){sm.name=name;sm.password=pw;sm.teamId=teamId;}
       showToast('수정되었습니다','success');
     } else {
-      if (db.sms.find(s=>s.name===name)) { showToast('이미 존재하는 이름입니다','error'); setBusy(false); return; }
+      // 같은 팀 안에서만 이름 중복 제한 (다른 팀 동명이인 허용)
+      if (db.sms.find(s=>s.name===name&&s.teamId===teamId)) { showToast('같은 팀에 이미 존재하는 이름입니다','error'); setBusy(false); return; }
       const res = await SB.post('sm_users', { id:uid(), name, password:pw, team_id:teamId });
       const inserted = Array.isArray(res)?res[0]:res;
       db.sms.push({ id:inserted.id, name, password:pw, teamId });
@@ -3584,6 +3587,8 @@ async function saveTeamSM() {
   if(!name){showToast('이름을 입력해 주세요','error');return;}
   if(!editId&&!pw){showToast('비밀번호를 입력해 주세요','error');return;}
   if(!teamId){showToast('팀을 선택해 주세요','error');return;}
+  // 같은 팀 안에서만 이름 중복 제한 (다른 팀 동명이인 허용, 수정 시 자기 자신 제외)
+  if(db.sms.find(s=>s.name===name&&s.teamId===teamId&&s.id!==editId)){showToast('같은 팀에 이미 존재하는 이름입니다','error');return;}
   setBusy(true);
   try {
     if(editId){
